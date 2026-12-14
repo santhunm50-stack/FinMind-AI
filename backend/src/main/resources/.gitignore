@@ -1,0 +1,31 @@
+# Sensitive configuration
+.env
+.env.*
+!.env.example
+application-local.properties
+application-prod.properties
+
+# Database backups and data
+*.sql
+*.sql.gz
+Database/
+FinMind_MySQL_Data/
+
+# Java / Maven
+target/
+*.class
+*.jar
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Logs
+*.log
+logs/
+
+# Operating system
+.DS_Store
+Thumbs.db
+desktop.ini

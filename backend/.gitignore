@@ -1,0 +1,59 @@
+# Environment variables and sensitive configuration
+.env
+.env.*
+!.env.example
+application-local.properties
+application-prod.properties
+
+# Database backups and data
+*.sql
+*.sql.gz
+Database/
+FinMind_MySQL_Data/
+
+# Java / Maven
+target/
+backend/target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+# Build files
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+# STS
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+# IntelliJ IDEA
+.idea/
+*.iws
+*.iml
+*.ipr
+
+# NetBeans
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+# VS Code
+.vscode/
+
+# Logs
+*.log
+
+# Operating system
+.DS_Store
+Thumbs.db
+desktop.ini
+
+**/application.properties.backup
