@@ -97,6 +97,12 @@
             <version>0.9.6</version>
         </dependency>
 
+                <!-- Jackson JSON Processing for Resend API -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+
     </dependencies>
 
     <build>

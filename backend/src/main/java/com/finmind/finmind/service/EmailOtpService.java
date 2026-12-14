@@ -1,29 +1,38 @@
 package com.finmind.finmind.service;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.mail.MailException;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finmind.finmind.entity.OtpVerification;
 import com.finmind.finmind.repository.OtpVerificationRepository;
+
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 @Service
 public class EmailOtpService {
 
     private final OtpVerificationRepository otpRepository;
-    private final JavaMailSender mailSender;
 
-    @Value("${spring.mail.username}")
+    @Value("${RESEND_API_KEY:}")
+    private String resendApiKey;
+
+    @Value("${RESEND_FROM_EMAIL:onboarding@resend.dev}")
     private String senderEmail;
 
     private final SecureRandom secureRandom = new SecureRandom();
@@ -31,16 +40,20 @@ public class EmailOtpService {
     private final BCryptPasswordEncoder passwordEncoder =
             new BCryptPasswordEncoder();
 
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(15))
+            .build();
+
     private static final int OTP_RESEND_COOLDOWN_SECONDS = 60;
     private static final int OTP_VALIDITY_MINUTES = 5;
     private static final int MAX_OTP_ATTEMPTS = 5;
 
     public EmailOtpService(
-            OtpVerificationRepository otpRepository,
-            JavaMailSender mailSender) {
+            OtpVerificationRepository otpRepository) {
 
         this.otpRepository = otpRepository;
-        this.mailSender = mailSender;
     }
 
     // ==========================================
@@ -84,10 +97,10 @@ public class EmailOtpService {
             );
         }
 
-        if (senderEmail == null || senderEmail.trim().isEmpty()) {
+        if (resendApiKey == null || resendApiKey.trim().isEmpty()) {
             throw new ResponseStatusException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Sender email is not configured."
+                    "Resend API key is not configured."
             );
         }
 
@@ -144,24 +157,14 @@ public class EmailOtpService {
         otpRepository.save(verification);
 
         // ==========================================
-        // SEND OTP EMAIL
+        // SEND OTP USING RESEND API
         // ==========================================
 
         try {
 
-            SimpleMailMessage message = new SimpleMailMessage();
+            String subject = "FinMind AI - Email Verification";
 
-            // Sender Gmail account
-            message.setFrom(senderEmail.trim());
-
-            // Actual registered user's email
-            message.setTo(recipientEmail);
-
-            message.setSubject(
-                    "FinMind AI - Email Verification"
-            );
-
-            message.setText(
+            String emailText =
                     "Hello,\n\n"
                     + "Your FinMind AI verification code is:\n\n"
                     + otp
@@ -169,42 +172,67 @@ public class EmailOtpService {
                     + "You can request another OTP after 60 seconds.\n\n"
                     + "Do not share this code with anyone.\n\n"
                     + "Regards,\n"
-                    + "FinMind AI Team"
+                    + "FinMind AI Team";
+
+            Map<String, Object> emailData = new HashMap<>();
+
+            emailData.put("from", senderEmail);
+            emailData.put("to", new String[]{recipientEmail});
+            emailData.put("subject", subject);
+            emailData.put("text", emailText);
+
+            String jsonBody =
+                    objectMapper.writeValueAsString(emailData);
+
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create("https://api.resend.com/emails"))
+                    .timeout(Duration.ofSeconds(20))
+                    .header("Authorization", "Bearer " + resendApiKey)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(
+                            jsonBody,
+                            StandardCharsets.UTF_8
+                    ))
+                    .build();
+
+            HttpResponse<String> response = httpClient.send(
+                    request,
+                    HttpResponse.BodyHandlers.ofString()
             );
 
-            // Debug information
+            if (response.statusCode() != 200
+                    && response.statusCode() != 201) {
 
-            System.out.println("========== FINMIND EMAIL DEBUG ==========");
-            System.out.println("SMTP SENDER: " + senderEmail);
-            System.out.println("OTP RECIPIENT: " + recipientEmail);
-            System.out.println("MESSAGE TO: " +
-                    String.join(", ", message.getTo()));
-            System.out.println("OTP PURPOSE: " + purpose);
-            System.out.println("=========================================");
+                System.err.println(
+                        "FINMIND RESEND ERROR. HTTP STATUS: "
+                                + response.statusCode()
+                );
 
-            // Send email
+                System.err.println(
+                        "RESEND RESPONSE: " + response.body()
+                );
 
-            mailSender.send(message);
+                otpRepository.delete(verification);
 
-            System.out.println("FINMIND: OTP EMAIL SENT SUCCESSFULLY.");
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "Unable to send verification email. Please try again later."
+                );
+            }
 
-        } catch (MailException exception) {
-
-            otpRepository.delete(verification);
-
-            System.err.println("FINMIND EMAIL ERROR:");
-            exception.printStackTrace();
-
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Unable to send verification email. Please try again later."
+            System.out.println(
+                    "FINMIND: OTP EMAIL SENT SUCCESSFULLY THROUGH RESEND."
             );
+
+        } catch (ResponseStatusException exception) {
+
+            throw exception;
 
         } catch (Exception exception) {
 
             otpRepository.delete(verification);
 
-            System.err.println("FINMIND EMAIL ERROR:");
+            System.err.println("FINMIND RESEND CONNECTION ERROR:");
             exception.printStackTrace();
 
             throw new ResponseStatusException(
@@ -315,8 +343,6 @@ public class EmailOtpService {
 
         otpRepository.save(verification);
 
-        System.out.println(
-                "FINMIND: OTP VERIFIED FOR " + recipientEmail
-        );
+        System.out.println("FINMIND: OTP VERIFIED SUCCESSFULLY.");
     }
 }
