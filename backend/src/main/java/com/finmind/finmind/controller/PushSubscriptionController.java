@@ -1,22 +1,31 @@
 package com.finmind.finmind.controller;
 
+import java.util.Map;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 import com.finmind.finmind.entity.PushSubscription;
 import com.finmind.finmind.entity.User;
 import com.finmind.finmind.repository.PushSubscriptionRepository;
 import com.finmind.finmind.repository.UserRepository;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.Map;
-
 @RestController
 @RequestMapping("/api/push")
-@CrossOrigin(origins = {
+@CrossOrigin(
+    origins = {
         "http://127.0.0.1:5501",
-        "http://localhost:5501"
-})
+        "http://localhost:5501",
+        "https://finmind-ai.netlify.app"
+    },
+    allowCredentials = "true"
+)
 public class PushSubscriptionController {
 
     private final PushSubscriptionRepository subscriptionRepository;

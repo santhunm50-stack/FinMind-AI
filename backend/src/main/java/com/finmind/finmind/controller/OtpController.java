@@ -31,7 +31,11 @@ import jakarta.servlet.http.HttpSession;
 @RestController
 @RequestMapping("/api/otp")
 @CrossOrigin(
-    origins = "http://127.0.0.1:5501",
+    origins = {
+        "http://127.0.0.1:5501",
+        "http://localhost:5501",
+        "https://finmind-ai.netlify.app"
+    },
     allowCredentials = "true"
 )
 public class OtpController {
